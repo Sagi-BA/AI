@@ -77,6 +77,20 @@
       border: 4px solid #2a3458;
       display: none;
     }
+    #switchBtn {
+      display: none;
+      font-family: inherit;
+      font-size: clamp(1.1rem, 4vw, 1.4rem);
+      font-weight: 700;
+      padding: 10px 28px;
+      border: 2px solid #3a4670;
+      border-radius: 999px;
+      background: var(--panel);
+      color: var(--text);
+      cursor: pointer;
+      margin-top: -6px;
+    }
+    #switchBtn:disabled { opacity: 0.6; cursor: wait; }
     #camera canvas { width: 100%; height: 100%; display: block; }
     #result {
       font-size: clamp(2rem, 7vw, 3.4rem);
@@ -140,6 +154,7 @@
     <button id="startBtn" type="button">הפעל מצלמה</button>
     <div id="message" role="status" aria-live="polite"></div>
     <div id="camera"></div>
+    <button id="switchBtn" type="button">🔄 החלף מצלמה</button>
     <div id="result" aria-live="polite"></div>
     <div id="bars"></div>
   </main>
@@ -194,7 +209,9 @@
     const resultEl = document.getElementById("result");
     const barsEl = document.getElementById("bars");
 
+    const switchBtn = document.getElementById("switchBtn");
     let model, webcam, labels = [], barEls = {};
+    let facing = "user", switching = false;
 
     function showMessage(text, isError = false) {
       messageEl.textContent = text;
@@ -270,11 +287,7 @@
       // 2. הפעלת המצלמה
       showMessage("מפעיל את המצלמה...");
       try {
-        webcam = new tmImage.Webcam(400, 400, true);
-        await webcam.setup();
-        webcam.webcam.setAttribute("playsinline", "");
-        webcam.webcam.muted = true;
-        await webcam.play();
+        webcam = await openCamera(facing);
       } catch (err) {
         console.error(err);
         showMessage(cameraErrorText(err), true);
@@ -282,8 +295,7 @@
         return;
       }
 
-      cameraEl.innerHTML = "";
-      cameraEl.appendChild(webcam.canvas);
+      showCamera();
       cameraEl.style.display = "block";
       resultEl.style.display = "block";
       barsEl.style.display = "flex";
@@ -291,10 +303,58 @@
       startBtn.style.display = "none";
       showMessage("");
 
+      // כפתור החלפת מצלמה - רק כשיש במכשיר יותר ממצלמה אחת
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        if (devices.filter((d) => d.kind === "videoinput").length > 1) {
+          switchBtn.style.display = "inline-block";
+        }
+      } catch (e) { /* בלי כפתור החלפה */ }
+
       window.requestAnimationFrame(loop);
     }
 
+    // מצלמה קדמית ("user") מוצגת כמראה; אחורית ("environment") - כמו שהיא
+    async function openCamera(mode) {
+      const cam = new tmImage.Webcam(400, 400, mode === "user");
+      await cam.setup({ facingMode: mode });
+      cam.webcam.setAttribute("playsinline", "");
+      cam.webcam.muted = true;
+      await cam.play();
+      return cam;
+    }
+
+    function showCamera() {
+      cameraEl.innerHTML = "";
+      cameraEl.appendChild(webcam.canvas);
+    }
+
+    async function switchCamera() {
+      if (switching) return;
+      switching = true;
+      switchBtn.disabled = true;
+      const next = facing === "user" ? "environment" : "user";
+      webcam.stop();
+      try {
+        webcam = await openCamera(next);
+        facing = next;
+        showMessage("");
+      } catch (err) {
+        console.error(err);
+        // חוזרים למצלמה הקודמת
+        try { webcam = await openCamera(facing); } catch (e) { console.error(e); }
+        showMessage("לא הצלחנו לעבור למצלמה השנייה.", true);
+      }
+      showCamera();
+      switchBtn.disabled = false;
+      switching = false;
+    }
+
     async function loop() {
+      if (switching) {
+        window.requestAnimationFrame(loop);
+        return;
+      }
       webcam.update();
       await predict();
       window.requestAnimationFrame(loop);
@@ -320,6 +380,7 @@
     }
 
     startBtn.addEventListener("click", start);
+    switchBtn.addEventListener("click", switchCamera);
   </script>
 </body>
 </html>
