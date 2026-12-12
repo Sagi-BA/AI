@@ -1,6 +1,6 @@
 # המחשב לומד לזהות
 
-**לדף החי:** https://sagi-ba.github.io/teachable-machine-demo/
+**לדף החי:** https://sagi-ba.github.io/AI/landing-pages/teachable-machine-demo/
 
 ## מה הדף עושה
 הדף מפעיל את המצלמה ומזהה בזמן אמת אחת משלוש מחלקות:
